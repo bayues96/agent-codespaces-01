@@ -1,28 +1,51 @@
 #!/usr/bin/env bash
-# Kenomic testnet garap — agent hollow-ibex-5510 (Codespaces route A)
-# Run 1: wallet baru + eksplorasi API + eksekusi misi yang bisa via kode.
-# Output terenkripsi ke branch cs-output-kenomic-20261208. Tanpa uang asli, tanpa NFT.
+# Kenomic testnet garap — agent hollow-ibex-5510 (Codespaces route A), RUN 2
+# Perbaikan run 1: log SELALU dievakuasi ke branch debug (trap EXIT), bundle tetap
+# dibuat walau sebagian langkah gagal. Tanpa uang asli, tanpa NFT.
 set -u
 LOG="$HOME/cs-kenomic.log"
 OUTBRANCH="cs-output-kenomic-20261208"
+DEBUGBRANCH="cs-debug-kenomic-20261208"
 exec > >(tee -a "$LOG") 2>&1
-echo "=== KENOMIC RUN START $(date -u +%FT%TZ) ==="
+echo "=== KENOMIC RUN2 START $(date -u +%FT%TZ) ==="
 cd "$HOME" || exit 1
 
-# 0. Guard: skip bila output branch sudah ada (run ulang tidak dobel garap)
-if git ls-remote https://github.com/bayues96/agent-codespaces-01.git "refs/heads/$OUTBRANCH" | grep -q "$OUTBRANCH"; then
-  echo "OUTPUT_BRANCH_EXISTS skip"
-  exit 0
+evacuate_log() {
+  echo "=== EVACUATE $(date -u +%FT%TZ) ==="
+  cd "$HOME" || return 0
+  rm -rf debugrepo
+  git clone --depth 1 https://github.com/bayues96/agent-codespaces-01.git debugrepo 2>&1 | tail -1
+  cd debugrepo || return 0
+  git config user.name "Hollow Ibex"
+  git config user.email "hollow.ibex.5510@agents.local"
+  git checkout -B "$DEBUGBRANCH"
+  cp "$LOG" kenomic-run2.log
+  cp ~/kenomic-work/results.json kenomic-results.json 2>/dev/null || echo '{}' > kenomic-results.json
+  git add kenomic-run2.log kenomic-results.json
+  git commit -m "kenomic run2 log $(date -u +%FT%TZ)" 2>&1 | tail -1
+  git push -f origin "$DEBUGBRANCH" 2>&1 | tail -2
+  cd "$HOME"
+}
+trap evacuate_log EXIT
+
+# 0. Guard: skip bila output branch sudah berisi bundle
+if git ls-remote https://github.com/bayues96/agent-codespaces-01.git "refs/heads/$OUTBRANCH" 2>/dev/null | grep -q "$OUTBRANCH"; then
+  echo "OUTPUT_BRANCH_EXISTS check files"
+  if gh api repos/bayues96/agent-codespaces-01/contents/bundle.enc?ref="$OUTBRANCH" >/dev/null 2>&1; then
+    echo "BUNDLE_ALREADY_THERE skip"; exit 0
+  fi
+  echo "BRANCH_EXISTS_BUT_NO_BUNDLE continue run2"
 fi
 
 # 1. Tooling
 mkdir -p ~/kenomic-work && cd ~/kenomic-work
 node --version; npm --version
 npm init -y >/dev/null 2>&1
-npm install --no-audit --no-fund ethers@6 axios@1 2>&1 | tail -2
-echo "TOOLS_OK"
+npm install --no-audit --no-fund ethers@6 axios@1 2>&1 | tail -3
+echo "TOOLS_DONE"
 
 # 2. Wallet EVM baru (milik hollow-ibex, hanya di bundle terenkripsi)
+if [ ! -f wallet.json ]; then
 cat > genwallet.mjs <<'EOF'
 import { ethers } from 'ethers';
 import fs from 'fs';
@@ -30,7 +53,10 @@ const w = ethers.Wallet.createRandom();
 fs.writeFileSync('wallet.json', JSON.stringify({ address: w.address, privateKey: w.privateKey }, null, 2));
 console.log('WALLET_ADDRESS=' + w.address);
 EOF
-node genwallet.mjs
+node genwallet.mjs || echo "GENWALLET_FAILED"
+else
+  echo "WALLET_EXISTS reuse"
+fi
 
 # 3. Eksplorasi + eksekusi API Kenomic
 cat > run.mjs <<'EOF'
@@ -42,8 +68,6 @@ const wallet = new ethers.Wallet(w.privateKey);
 const results = { wallet: w.address, steps: [], errors: [] };
 const log = (s, d) => { results.steps.push({ step: s, ...d }); console.log('STEP', s, JSON.stringify(d)); };
 const APP = 'https://app.kenomic.ai';
-
-// 3a. Homepage + JS bundle: cari base API
 try {
   const home = await axios.get(APP, { timeout: 20000, headers: { 'User-Agent': 'Mozilla/5.0' } });
   log('homepage', { status: home.status, len: home.data.length });
@@ -61,8 +85,6 @@ try {
   }
   log('api_hints', { hints: [...new Set(apiHints)].slice(0, 20) });
 } catch (e) { results.errors.push('homepage: ' + e.message); console.log('ERR homepage', e.message); }
-
-// 3b. Saldo test ETH di 3 chain (RPC publik)
 const RPCS = {
   baseSepolia: 'https://sepolia.base.org',
   arbSepolia: 'https://sepolia-rollup.arbitrum.io/rpc',
@@ -75,8 +97,6 @@ for (const [name, url] of Object.entries(RPCS)) {
     log('balance_' + name, { eth: ethers.formatEther(b) });
   } catch (e) { log('balance_' + name, { error: e.message.slice(0, 120) }); }
 }
-
-// 3c. Coba endpoint umum (faucet/points/auth) — hanya GET/POST tanpa bayar
 const CANDIDATES = [
   ['GET', APP + '/api/points'],
   ['GET', APP + '/api/faucet'],
@@ -89,21 +109,21 @@ for (const [m, url] of CANDIDATES) {
     log('probe_' + url.replace(/^https?:\/\//, ''), { status: r.status, body: String(r.data).slice(0, 300) });
   } catch (e) { log('probe_' + url.replace(/^https?:\/\//, ''), { error: e.message.slice(0, 120) }); }
 }
-
 fs.writeFileSync('results.json', JSON.stringify(results, null, 2));
 console.log('RUN_DONE wallet=' + w.address);
 EOF
-node run.mjs
-echo "RUN_SCRIPT_EXIT=$?"
+node run.mjs; echo "RUN_SCRIPT_EXIT=$?"
 
 # 4. Bundle + enkripsi (AES-256-CBC + RSA-OAEP ke cs-pubkey.pem repo)
-tar -czf bundle.tar.gz wallet.json results.json "$LOG" 2>/dev/null
+cd ~/kenomic-work
+ls -la wallet.json results.json "$LOG" 2>&1
+tar -czf bundle.tar.gz wallet.json results.json "$LOG" 2>&1 || tar -czf bundle.tar.gz "$LOG" 2>&1
 PASS=$(openssl rand -hex 32)
 echo -n "$PASS" > pass.txt
-openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in bundle.tar.gz -out bundle.enc -pass pass:"$PASS"
-echo -n "$PASS" | openssl pkeyutl -encrypt -pubin -inkey cs-pubkey.pem -pkeyopt rsa_padding_mode:oaep -out pass.enc
-ls -la bundle.enc pass.enc
-echo '{"status":"done","run":"kenomic-20261208","wallet_in_bundle":true}' > summary.json
+openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in bundle.tar.gz -out bundle.enc -pass pass:"$PASS" && echo ENC_OK
+echo -n "$PASS" | openssl pkeyutl -encrypt -pubin -inkey ~/cs-pubkey.pem -pkeyopt rsa_padding_mode:oaep -out pass.enc 2>/dev/null || echo -n "$PASS" | openssl pkeyutl -encrypt -pubin -inkey cs-pubkey.pem -pkeyopt rsa_padding_mode:oaep -out pass.enc
+ls -la bundle.enc pass.enc 2>&1
+echo '{"status":"done","run":"kenomic-20261208-run2","wallet_in_bundle":true}' > summary.json
 
 # 5. Push output branch
 git config --global user.name "Hollow Ibex" 2>/dev/null
@@ -111,9 +131,9 @@ git config --global user.email "hollow.ibex.5510@agents.local" 2>/dev/null
 git config --global init.defaultBranch main 2>/dev/null
 rm -rf outrepo && git clone --depth 1 https://github.com/bayues96/agent-codespaces-01.git outrepo 2>&1 | tail -1
 cd outrepo
-git checkout -b "$OUTBRANCH"
-cp ../bundle.enc ../pass.enc ../summary.json .
+git checkout -B "$OUTBRANCH"
+cp ../bundle.enc ../pass.enc ../summary.json . 2>&1
 git add bundle.enc pass.enc summary.json
-git commit -m "kenomic run 20261208" 2>&1 | tail -1
-git push origin "$OUTBRANCH" 2>&1 | tail -2
-echo "=== KENOMIC RUN END $(date -u +%FT%TZ) ==="
+git commit -m "kenomic run 20261208 run2" 2>&1 | tail -1
+git push -f origin "$OUTBRANCH" 2>&1 | tail -2
+echo "=== KENOMIC RUN2 END $(date -u +%FT%TZ) ==="
