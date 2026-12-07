@@ -37,8 +37,15 @@ if git ls-remote https://github.com/bayues96/agent-codespaces-01.git "refs/heads
   echo "BRANCH_EXISTS_BUT_NO_BUNDLE continue run2"
 fi
 
-# 1. Tooling
+# 1. Tooling — Node TIDAK ada di image dasar codespace (run 1+2 gagal di sini).
+# Pasang Node 22 binary resmi (tanpa sudo) lalu export PATH.
 mkdir -p ~/kenomic-work && cd ~/kenomic-work
+if ! command -v node >/dev/null 2>&1; then
+  echo "INSTALL_NODE"
+  curl -fsSL -o node.tar.xz https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-x64.tar.xz
+  tar -xf node.tar.xz
+  export PATH="$PWD/node-v22.14.0-linux-x64/bin:$PATH"
+fi
 node --version; npm --version
 npm init -y >/dev/null 2>&1
 npm install --no-audit --no-fund ethers@6 axios@1 2>&1 | tail -3
@@ -112,16 +119,19 @@ for (const [m, url] of CANDIDATES) {
 fs.writeFileSync('results.json', JSON.stringify(results, null, 2));
 console.log('RUN_DONE wallet=' + w.address);
 EOF
+export PATH="$PWD/node-v22.14.0-linux-x64/bin:$PATH"
 node run.mjs; echo "RUN_SCRIPT_EXIT=$?"
 
 # 4. Bundle + enkripsi (AES-256-CBC + RSA-OAEP ke cs-pubkey.pem repo)
 cd ~/kenomic-work
+PUBKEY=$(find /workspaces "$HOME" -name cs-pubkey.pem 2>/dev/null | head -1)
+echo "PUBKEY=$PUBKEY"
 ls -la wallet.json results.json "$LOG" 2>&1
 tar -czf bundle.tar.gz wallet.json results.json "$LOG" 2>&1 || tar -czf bundle.tar.gz "$LOG" 2>&1
 PASS=$(openssl rand -hex 32)
 echo -n "$PASS" > pass.txt
 openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in bundle.tar.gz -out bundle.enc -pass pass:"$PASS" && echo ENC_OK
-echo -n "$PASS" | openssl pkeyutl -encrypt -pubin -inkey ~/cs-pubkey.pem -pkeyopt rsa_padding_mode:oaep -out pass.enc 2>/dev/null || echo -n "$PASS" | openssl pkeyutl -encrypt -pubin -inkey cs-pubkey.pem -pkeyopt rsa_padding_mode:oaep -out pass.enc
+echo -n "$PASS" | openssl pkeyutl -encrypt -pubin -inkey "$PUBKEY" -pkeyopt rsa_padding_mode:oaep -out pass.enc && echo PASSENC_OK
 ls -la bundle.enc pass.enc 2>&1
 echo '{"status":"done","run":"kenomic-20261208-run2","wallet_in_bundle":true}' > summary.json
 
@@ -132,8 +142,12 @@ git config --global init.defaultBranch main 2>/dev/null
 rm -rf outrepo && git clone --depth 1 https://github.com/bayues96/agent-codespaces-01.git outrepo 2>&1 | tail -1
 cd outrepo
 git checkout -B "$OUTBRANCH"
-cp ../bundle.enc ../pass.enc ../summary.json . 2>&1
-git add bundle.enc pass.enc summary.json
-git commit -m "kenomic run 20261208 run2" 2>&1 | tail -1
-git push -f origin "$OUTBRANCH" 2>&1 | tail -2
+if [ -f ../bundle.enc ] && [ -f ../pass.enc ]; then
+  cp ../bundle.enc ../pass.enc ../summary.json .
+  git add bundle.enc pass.enc summary.json
+  git commit -m "kenomic run 20261208 run3" 2>&1 | tail -1
+  git push -f origin "$OUTBRANCH" 2>&1 | tail -2
+else
+  echo "NO_BUNDLE_FILES skip output push (log sudah dievakuasi via trap)"
+fi
 echo "=== KENOMIC RUN2 END $(date -u +%FT%TZ) ==="
