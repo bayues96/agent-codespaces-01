@@ -1,0 +1,37 @@
+=== KENOMIC RUN2 START 2026-12-07T21:06:38Z ===
+OUTPUT_BRANCH_EXISTS check files
+BRANCH_EXISTS_BUT_NO_BUNDLE continue run2
+cs-kenomic.sh: line 42: node: command not found
+cs-kenomic.sh: line 42: npm: command not found
+cs-kenomic.sh: line 44: npm: command not found
+TOOLS_DONE
+cs-kenomic.sh: line 56: node: command not found
+GENWALLET_FAILED
+cs-kenomic.sh: line 115: node: command not found
+RUN_SCRIPT_EXIT=127
+ls: cannot access 'wallet.json': No such file or directory
+ls: cannot access 'results.json': No such file or directory
+-rw-r--r-- 1 vscode vscode 414 Dec  7 21:06 /home/vscode/cs-kenomic.log
+tar: wallet.json: Cannot stat: No such file or directory
+tar: results.json: Cannot stat: No such file or directory
+tar: Removing leading `/' from member names
+tar: Removing leading `/' from hard link targets
+tar: Exiting with failure status due to previous errors
+tar: Removing leading `/' from member names
+tar: /home/vscode/cs-kenomic.log: file changed as we read it
+ENC_OK
+Could not open file or uri for loading private key of public key from cs-pubkey.pem: No such file or directory
+pkeyutl: Error loading key
+ls: cannot access 'pass.enc': No such file or directory
+-rw-r--r-- 1 vscode vscode 544 Dec  7 21:06 bundle.enc
+Cloning into 'outrepo'...
+Switched to a new branch 'cs-output-kenomic-20261208'
+cp: cannot stat '../pass.enc': No such file or directory
+fatal: pathspec 'pass.enc' did not match any files
+nothing added to commit but untracked files present (use "git add" to track)
+To https://github.com/bayues96/agent-codespaces-01.git
+ + 2e7807a...5182edb cs-output-kenomic-20261208 -> cs-output-kenomic-20261208 (forced update)
+=== KENOMIC RUN2 END 2026-12-07T21:06:42Z ===
+=== EVACUATE 2026-12-07T21:06:42Z ===
+Cloning into 'debugrepo'...
+Switched to a new branch 'cs-debug-kenomic-20261208'
