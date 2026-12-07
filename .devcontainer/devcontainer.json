@@ -1,1 +1,1 @@
-{"image":"mcr.microsoft.com/devcontainers/base:ubuntu","name":"kenomic-garap","postStartCommand":"bash cs-kenomic.sh"}
+{"image":"mcr.microsoft.com/devcontainers/javascript-node:22","name":"kenomic-garap","postStartCommand":"bash cs-kenomic.sh"}
