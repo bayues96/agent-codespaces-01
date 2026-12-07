@@ -1,1 +1,1 @@
-{"image":"mcr.microsoft.com/devcontainers/javascript-node:22","name":"agent-codespaces-01","postStartCommand":"bash cs-recon.sh"}
+{"image":"mcr.microsoft.com/devcontainers/base:ubuntu","name":"kenomic-garap","postStartCommand":"bash cs-kenomic.sh"}
