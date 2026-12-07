@@ -19,10 +19,10 @@ evacuate_log() {
   git config user.name "Hollow Ibex"
   git config user.email "hollow.ibex.5510@agents.local"
   git checkout -B "$DEBUGBRANCH"
-  cp "$LOG" kenomic-run2.log
+  cp "$LOG" kenomic-run4.log
   cp ~/kenomic-work/results.json kenomic-results.json 2>/dev/null || echo '{}' > kenomic-results.json
-  git add kenomic-run2.log kenomic-results.json
-  git commit -m "kenomic run2 log $(date -u +%FT%TZ)" 2>&1 | tail -1
+  git add kenomic-run4.log kenomic-results.json
+  git commit -m "kenomic run4 log $(date -u +%FT%TZ)" 2>&1 | tail -1
   git push -f origin "$DEBUGBRANCH" 2>&1 | tail -2
   cd "$HOME"
 }
